@@ -4,6 +4,8 @@ class BlogsController < ApplicationController
   skip_before_action :authenticate_user!, only: %i[index show]
 
   before_action :set_blog, only: %i[show edit update destroy]
+  before_action :authorize_blog!, only: %i[edit update destroy]
+  before_action :authorize_blog_access!, only: %i[show]
 
   def index
     @blogs = Blog.search(params[:term]).published.default_order
@@ -47,7 +49,20 @@ class BlogsController < ApplicationController
     @blog = Blog.find(params[:id])
   end
 
+  def authorize_blog!
+    raise ActiveRecord::RecordNotFound unless @blog.owned_by?(current_user)
+  end
+
+  def authorize_blog_access!
+    return if !@blog.secret?
+    return if user_signed_in? && @blog.owned_by?(current_user)
+
+    raise ActiveRecord::RecordNotFound
+  end
+
   def blog_params
-    params.expect(blog: %i[title content secret random_eyecatch])
+    permitted = %i[title content secret]
+    permitted << :random_eyecatch if current_user.premium?
+    params.expect(blog: permitted)
   end
 end
